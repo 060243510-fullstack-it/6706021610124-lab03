@@ -23,25 +23,46 @@
 //   3. หลังเรียนช่วง F: ย้าย useEffect จากข้อ 1 ไปไว้ที่ src/hooks/useDocumentTitle.ts
 
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useDocumentTitle } from "./hooks/useDocumentTitle";
 import { EquipmentList } from "./components/EquipmentList";
 import { loadItems, saveItems } from "./data/store";
-import { listAvailable,borrowItem, returnItem, removeItem, addItem } from "./domain/borrowRules";
+import { listAvailable,borrowItem, returnItem, removeItem, addItem, MAX_BORROW } from "./domain/borrowRules";
 import type { Equipment } from "./types";
 import { AddForm } from "./components/AddForm";
+import { hiddenForm } from "./hooks/hiddenForm";
+import { SearchBox } from "./components/SearchBox";
 
 // ผู้ยืมของแอปนี้ ลบ // ข้างหน้าเมื่อเริ่ม CP2
 // const USER_ID = "ก้อง";
 
+function loadFromStorage(): Equipment[] {
+  try {
+    const text = localStorage.getItem("items");
+    if (text === null) return loadItems();
+    const data: unknown = JSON.parse(text);
+    if (!Array.isArray(data)) return loadItems();
+    return data;
+  } catch {
+    return loadItems();
+  }
+}
+
 export default function App() {
-  const [items, setItems] = useState<Equipment[]>(loadItems)
+  const [items, setItems] = useState<Equipment[]>(loadFromStorage)
   const [message, setMessage] = useState("")
   const [open, setOpen] = useState(true)
+  const [query, setQuery] = useState("")
   const USER_ID = "ก้อง"
 
   const free = listAvailable(items).length
+  const held = items.filter(item => item.borrowedBy === USER_ID).length
+  const shown = items.filter(item => item.name.includes(query))
   useDocumentTitle(`ว่าง ${free} ชิ้น`)
+  hiddenForm(() => setOpen(false))
+  useEffect(() => {
+    localStorage.setItem("items", JSON.stringify(items));
+  }, [items]);
 
   function handleBorrow(id: number) {
     try {
@@ -84,13 +105,17 @@ export default function App() {
   return (
     <main>
       <h1>ระบบยืมคืน-อุปกรณ์</h1>
-      {message !== "" && <p role="alert">{message}</p>}
+      
+      
+      {open && <AddForm onAdd={handleAdd} />}
       <button onClick={() => setOpen(!open)}>
         {open ? "ซ่อนฟอร์ม" : "เปิดฟอร์ม"}
       </button>
-      {open && <AddForm onAdd={handleAdd} />}
+      {message !== "" && <p role="alert">{message}</p>}
       <p>มีอุปกรณ์ {items.length} รายการ · ว่าง {listAvailable(items).length}</p>
-      <EquipmentList items={items} onBorrow={handleBorrow} 
+      <p>{USER_ID}ยืมอยู่ {held}/{MAX_BORROW} ชิ้น</p>
+      <SearchBox value={query} onChange={setQuery}/>
+      <EquipmentList items={shown} onBorrow={handleBorrow} 
         onReturn={handleReturn} onRemove={handleRemove} />
     </main>
   );
